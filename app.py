@@ -1,5 +1,6 @@
 import streamlit as st
 from google import genai
+from google.genai import types
 from PIL import Image
 
 # ★モデル設定（エラーが出る場合はGoogle AI Studioの正確なAPIモデルIDに書き換えてください）
@@ -67,10 +68,19 @@ if submitted:
 
             ai_contents = [system_prompt]
             if review_text: ai_contents.append(f"クチコミ本文:\n{review_text}")
-            if uploaded_file: ai_contents.extend(["以下の画像を読み取って返信を作成してください：", Image.open(uploaded_file)])
+            if uploaded_file:
+                img = Image.open(uploaded_file)
+                img.thumbnail((1024, 1024))  # ★画像を自動で軽量化
+                ai_contents.extend(["以下の画像を読み取って返信を作成してください：", img])
 
             with st.spinner("作成中..."):
-                response_stream = client.models.generate_content_stream(model=MODEL_NAME, contents=ai_contents)
+                response_stream = client.models.generate_content_stream(
+                    model=MODEL_NAME,
+                    contents=ai_contents,
+                    config=types.GenerateContentConfig(
+                        thinking_config=types.ThinkingConfig(thinking_budget=0)  # ★思考時間をオフにして高速化
+                    )
+                )
                 placeholder = st.empty()
                 full_response = ""
                 for chunk in response_stream:
