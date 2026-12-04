@@ -2,6 +2,9 @@ import streamlit as st
 from google import genai
 from PIL import Image
 
+# ★モデル設定（エラーが出る場合はGoogle AI Studioの正確なAPIモデルIDに書き換えてください）
+MODEL_NAME = "gemini-4-hydrogen"
+
 st.set_page_config(page_title="丹泉ホテル クチコミ返信ツール", page_icon="🏨")
 
 st.markdown("""
@@ -27,7 +30,6 @@ with st.form("review_form"):
     review_text = st.text_area("お客様からのクチコミ本文（テキスト）：", height=150)
     
     uploaded_file = st.file_uploader("クチコミの画像（スクリーンショット）を「コピーして貼り付け」または\n「ドラッグ＆ドロップ」", type=["png", "jpg", "jpeg"])
-    # ★スタッフ向けの注意書きを追加
     st.caption("⚠️ **ご注意**：AIが文字を視覚的に解析するため、画像の読み取りはテキスト入力よりも生成に時間がかかります。")
     
     tone = st.radio("返信の方向性：", ["標準（丁寧・誠実）", "感謝強調（高評価向け）", "お詫び・改善強調（低評価向け）"], horizontal=True)
@@ -68,7 +70,7 @@ if submitted:
             if uploaded_file: ai_contents.extend(["以下の画像を読み取って返信を作成してください：", Image.open(uploaded_file)])
 
             with st.spinner("作成中..."):
-                response_stream = client.models.generate_content_stream(model='gemini-3.5-flash', contents=ai_contents)
+                response_stream = client.models.generate_content_stream(model=MODEL_NAME, contents=ai_contents)
                 placeholder = st.empty()
                 full_response = ""
                 for chunk in response_stream:
@@ -78,4 +80,11 @@ if submitted:
                 placeholder.empty()
             st.success("完了しました！")
             st.text_area("生成された返信文", full_response, height=300)
-        except Exception as e: st.error(f"⚠️ エラーが発生しました。時間を置いてお試しください。詳細: {e}")
+        except Exception as e:
+            error_msg = str(e).lower()
+            if "503" in error_msg or "high demand" in error_msg:
+                st.error("⚠️ 現在、AIのサーバーが混み合っています。数秒〜1分ほど待ってから、もう一度お試しください。")
+            elif "429" in error_msg or "quota" in error_msg:
+                st.error("⚠️ 短時間の利用制限にかかりました。1分ほど待ってから再度お試しください。")
+            else:
+                st.error(f"⚠️ エラーが発生しました。時間を置いてお試しください。（詳細: {e}）")
